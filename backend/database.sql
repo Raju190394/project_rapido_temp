@@ -1,0 +1,36 @@
+CREATE TABLE IF NOT EXISTS Users (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(255) NOT NULL,
+    phone VARCHAR(15) UNIQUE NOT NULL,
+    email VARCHAR(255) UNIQUE NOT NULL,
+    password VARCHAR(255) NOT NULL,
+    role ENUM('RIDER', 'CAPTAIN') NOT NULL,
+    status ENUM('ONLINE', 'OFFLINE') DEFAULT 'OFFLINE',
+    current_lat DECIMAL(10, 8),
+    current_lng DECIMAL(11, 8),
+    rating DECIMAL(3, 2) DEFAULT 5.00,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS Rides (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    rider_id INT NOT NULL,
+    captain_id INT,
+    pickup_lat DECIMAL(10, 8) NOT NULL,
+    pickup_lng DECIMAL(11, 8) NOT NULL,
+    drop_lat DECIMAL(10, 8) NOT NULL,
+    drop_lng DECIMAL(11, 8) NOT NULL,
+    pickup_address TEXT,
+    drop_address TEXT,
+    status ENUM('REQUESTED', 'ACCEPTED', 'ARRIVED', 'ON_TRIP', 'COMPLETED', 'CANCELLED') DEFAULT 'REQUESTED',
+    fare DECIMAL(10, 2),
+    surge_multiplier DECIMAL(3, 2) DEFAULT 1.00,
+    otp VARCHAR(6),
+    rating INT,
+    sos_alert BOOLEAN DEFAULT FALSE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (rider_id) REFERENCES Users(id),
+    FOREIGN KEY (captain_id) REFERENCES Users(id)
+);

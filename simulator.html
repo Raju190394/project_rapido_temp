@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bike Taxi Simulator Pro</title>
+    <script src="https://cdn.socket.io/4.6.1/socket.io.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            display: flex;
+            gap: 20px;
+            padding: 20px;
+            background: #f0f2f5;
+            margin: 0;
+        }
+
+        .app {
+            flex: 1;
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+            padding: 24px;
+            min-height: 650px;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+
+        h2 {
+            text-align: center;
+            color: #1a73e8;
+            margin-bottom: 20px;
+        }
+
+        .status {
+            padding: 12px;
+            border-radius: 8px;
+            margin-bottom: 16px;
+            font-weight: bold;
+            text-align: center;
+            font-size: 14px;
+        }
+
+        .rider .status {
+            background: #e8f0fe;
+            color: #1a73e8;
+        }
+
+        .captain .status {
+            background: #e6f4ea;
+            color: #1e8e3e;
+        }
+
+        .log {
+            background: #1e1e1e;
+            color: #d4d4d4;
+            padding: 12px;
+            font-family: 'Consolas', monospace;
+            font-size: 11px;
+            height: 180px;
+            overflow-y: auto;
+            border-radius: 8px;
+            margin-top: auto;
+        }
+
+        button {
+            padding: 12px;
+            margin: 6px 0;
+            cursor: pointer;
+            border-radius: 8px;
+            border: none;
+            background: #1a73e8;
+            color: white;
+            font-weight: 600;
+            transition: 0.2s;
+        }
+
+        button:hover {
+            filter: brightness(0.9);
+        }
+
+        button:disabled {
+            background: #dadce0;
+            cursor: not-allowed;
+        }
+
+        .feature-badge {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            margin: 4px;
+            font-weight: bold;
+        }
+
+        .badge-otp {
+            background: #fef7e0;
+            color: #b05a00;
+        }
+
+        .badge-surge {
+            background: #fce8e6;
+            color: #c5221f;
+        }
+
+        .otp-display {
+            font-size: 24px;
+            font-weight: bold;
+            text-align: center;
+            letter-spacing: 4px;
+            color: #1a73e8;
+            margin: 10px 0;
+            border: 2px dashed #1a73e8;
+            border-radius: 8px;
+            padding: 10px;
+        }
+
+        input[type="text"] {
+            padding: 12px;
+            border: 1px solid #dadce0;
+            border-radius: 8px;
+            margin: 8px 0;
+            text-align: center;
+            font-size: 16px;
+        }
+
+        .sos-btn {
+            background: #d93025 !important;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% {
+                box-shadow: 0 0 0 0 rgba(217, 48, 37, 0.4);
+            }
+
+            70% {
+                box-shadow: 0 0 0 10px rgba(217, 48, 37, 0);
+            }
+
+            100% {
+                box-shadow: 0 0 0 0 rgba(217, 48, 37, 0);
+            }
+        }
+
+        .rating-box {
+            text-align: center;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 12px;
+            margin: 10px 0;
+        }
+
+        .stars {
+            font-size: 24px;
+            cursor: pointer;
+            color: #dadce0;
+        }
+
+        .stars span.active {
+            color: #fbbc04;
+        }
+
+        #map {
+            height: 200px;
+            width: 100%;
+            border-radius: 12px;
+            margin-bottom: 12px;
+            border: 1px solid #ddd;
+        }
+
+        .map-hint {
+            font-size: 11px;
+            color: #5f6368;
+            text-align: center;
+            margin-bottom: 8px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- RIDER APP -->
+    <div class="app rider">
+        <h2>Rider App <span class="feature-badge badge-otp">OTP SECURE</span></h2>
+        <div id="rider-status" class="status">Connecting...</div>
+        <button onclick="register('RIDER')">1. Login as Rider</button>
+
+        <div id="map-area" style="display: none;">
+            <div class="map-hint">Click on Map to set 🔵 Pickup & 🔴 Drop</div>
+            <div id="map"></div>
+        </div>
+
+        <div id="booking-ui">
+            <div style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px;">
+                <input type="text" id="pickup-addr" placeholder="📍 Pickup Address" value="Select from Map">
+                <input type="text" id="drop-addr" placeholder="🏁 Drop Address" value="Select from Map">
+                <div id="fare-estimate"
+                    style="text-align: center; font-weight: bold; color: #1e8e3e; font-size: 14px; margin: 4px 0;">
+                    Estimate: ₹--</div>
+            </div>
+            <button id="book-btn" onclick="requestRide()" disabled>Confirm & Book Ride</button>
+            <div id="surge-info"
+                style="display:none; color: #d93025; font-size: 12px; font-weight: bold; text-align: center;">🔥 Surge
+                Pricing Active</div>
+        </div>
+
+        <div id="ride-info-ui" style="display: none;">
+            <div class="status" style="background: #fff; border: 1px solid #dadce0;">Captain is arriving...</div>
+            <div id="otp-container">
+                <p style="text-align: center; margin: 0; font-size: 12px; color: #5f6368;">Give this OTP to Captain:</p>
+                <div id="val-otp" class="otp-display">----</div>
+            </div>
+            <button class="sos-btn" id="sos-btn" onclick="triggerSOS()">🆘 TRIGGER SOS</button>
+            <button onclick="cancelRide('RIDER')" style="background: #5f6368;">Cancel Ride</button>
+        </div>
+
+        <div id="rating-ui" class="rating-box" style="display: none;">
+            <h4>How was your ride?</h4>
+            <div class="stars" id="rider-stars">
+                <span onclick="setRating(1)">★</span><span onclick="setRating(2)">★</span><span
+                    onclick="setRating(3)">★</span><span onclick="setRating(4)">★</span><span
+                    onclick="setRating(5)">★</span>
+            </div>
+            <button onclick="submitRating()" style="margin-top: 10px; width: 100%;">Submit Rating</button>
+        </div>
+
+        <div id="rider-log" class="log">Logs:<br></div>
+    </div>
+
+    <!-- CAPTAIN APP -->
+    <div class="app captain">
+        <h2>Captain App <span class="feature-badge badge-surge">SURGE ENABLED</span></h2>
+        <div id="captain-status" class="status">Connecting...</div>
+        <button onclick="register('CAPTAIN')">1. Login as Captain</button>
+
+        <div id="captain-accept-ui">
+            <button id="accept-btn" onclick="acceptRide()" disabled>2. Accept Ride</button>
+        </div>
+
+        <div id="captain-otp-ui" style="display: none; text-align: center;">
+            <p>Arrived at Pickup. Ask Rider for OTP:</p>
+            <input type="text" id="input-otp" placeholder="Enter 4-digit OTP" maxlength="4">
+            <button onclick="startTrip()" style="background: #1e8e3e; width: 100%;">Verify OTP & Start Trip</button>
+        </div>
+
+        <div id="captain-trip-ui" style="display: none;">
+            <div class="status" style="background: #e6f4ea;">Trip in Progress...</div>
+            <button onclick="simulateMovement()" id="move-btn">Simulate Movement</button>
+            <button onclick="completeRide()" style="background: #1e8e3e; width: 100%;">Complete Trip</button>
+        </div>
+
+        <div id="captain-log" class="log">Logs:<br></div>
+    </div>
+
+    <script>
+        const API = "http://localhost:5000/api";
+        const SOCKET = "http://localhost:5000";
+        let rToken, cToken, rideId, rSocket, cSocket, movementInterval, currentRating = 5;
+        let map, pickupMarker, dropMarker, pLatLng, dLatLng, liveCaptainMarker;
+
+        // Initialize Map
+        function initMap() {
+            document.getElementById('map-area').style.display = 'block';
+            setTimeout(() => {
+                if (map) map.remove();
+                map = L.map('map').setView([12.9716, 77.5946], 12);
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+
+                map.on('click', (e) => {
+                    if (rideId) return; // Disable map selection during active ride
+                    if (!pickupMarker) {
+                        pLatLng = e.latlng;
+                        pickupMarker = L.marker(e.latlng, { icon: L.icon({ iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-blue.png', shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png', iconSize: [25, 41], iconAnchor: [12, 41] }) }).addTo(map);
+                        document.getElementById('pickup-addr').value = `Lat: ${e.latlng.lat.toFixed(4)}, Lng: ${e.latlng.lng.toFixed(4)}`;
+                    } else if (!dropMarker) {
+                        dLatLng = e.latlng;
+                        dropMarker = L.marker(e.latlng, { icon: L.icon({ iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-red.png', shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png', iconSize: [25, 41], iconAnchor: [12, 41] }) }).addTo(map);
+                        document.getElementById('drop-addr').value = `Lat: ${e.latlng.lat.toFixed(4)}, Lng: ${e.latlng.lng.toFixed(4)}`;
+                        calculateEstimate();
+                    } else {
+                        // Reset
+                        map.removeLayer(pickupMarker);
+                        map.removeLayer(dropMarker);
+                        pickupMarker = null; dropMarker = null;
+                        document.getElementById('pickup-addr').value = "Select from Map";
+                        document.getElementById('drop-addr').value = "Select from Map";
+                    }
+                });
+            }, 500);
+        }
+
+        async function calculateEstimate() {
+            const dist = map.distance(pLatLng, dLatLng) / 1000;
+            const fare = Math.max(20, dist * 15).toFixed(2);
+            document.getElementById('fare-estimate').innerText = `Estimate: ₹${fare} (${dist.toFixed(2)} km)`;
+        }
+
+        function log(app, msg) {
+            const div = document.getElementById(`${app}-log`);
+            div.innerHTML += `> ${msg}<br>`;
+            div.scrollTop = div.scrollHeight;
+        }
+
+        async function register(role) {
+            const app = role.toLowerCase();
+            try {
+                const res = await axios.post(`${API}/auth/login`, {
+                    email: role === 'RIDER' ? 'rider@test.com' : 'captain@test.com',
+                    password: 'password123'
+                });
+                const token = res.data.token;
+                if (role === 'RIDER') {
+                    rToken = token; initSocket('rider', token);
+                    document.getElementById('book-btn').disabled = false;
+                    initMap();
+                } else {
+                    cToken = token; initSocket('captain', token);
+                }
+                log(app, `${role} Logged In!`);
+            } catch (err) { log(app, "Login Error: " + err.message); }
+        }
+
+        function initSocket(app, token) {
+            const socket = io(SOCKET, { auth: { token } });
+            socket.on('connect', () => {
+                document.getElementById(`${app}-status`).innerText = "🟢 SERVER CONNECTED";
+            });
+
+            if (app === 'rider') {
+                rSocket = socket;
+                socket.on('ride_accepted', (ride) => {
+                    log('rider', `Captain Accepted! OTP: ${ride.otp}`);
+                    rideId = ride.id;
+                    document.getElementById('booking-ui').style.display = 'none';
+                    document.getElementById('ride-info-ui').style.display = 'block';
+                    document.getElementById('val-otp').innerText = ride.otp;
+                    socket.emit('join_ride', ride.id);
+                });
+                socket.on('ride_status_update', (data) => {
+                    log('rider', `Update: Ride is now ${data.status}`);
+                    if (data.status === 'ON_TRIP') document.getElementById('otp-container').style.display = 'none';
+                    if (data.status === 'COMPLETED') {
+                        document.getElementById('ride-info-ui').style.display = 'none';
+                        document.getElementById('rating-ui').style.display = 'block';
+                    }
+                    if (data.status === 'CANCELLED') resetUI();
+                });
+                socket.on('captain_location_update', (l) => {
+                    log('rider', `📍 Captain: ${l.lat.toFixed(4)}, ${l.lng.toFixed(4)}`);
+                    if (!liveCaptainMarker) {
+                        liveCaptainMarker = L.marker([l.lat, l.lng], {
+                            icon: L.icon({ iconUrl: 'https://cdn-icons-png.flaticon.com/512/3198/3198336.png', iconSize: [30, 30] })
+                        }).addTo(map);
+                    } else {
+                        liveCaptainMarker.setLatLng([l.lat, l.lng]);
+                    }
+                    map.panTo([l.lat, l.lng]);
+                });
+            } else {
+                cSocket = socket;
+                socket.on('new_ride_request', (ride) => {
+                    rideId = ride.id;
+                    pLatLng = { lat: parseFloat(ride.pickup_lat), lng: parseFloat(ride.pickup_lng) };
+                    dLatLng = { lat: parseFloat(ride.drop_lat), lng: parseFloat(ride.drop_lng) };
+                    log('captain', `🚨 NEW REQ! 📍 ${ride.pickup_address} ➡️ 🏁 ${ride.drop_address}`);
+                    log('captain', `Fare: ₹${ride.fare} (Surge: ${ride.surge_multiplier}x)`);
+                    document.getElementById('accept-btn').disabled = false;
+                });
+            }
+        }
+
+        async function requestRide() {
+            if (!pLatLng || !dLatLng) return alert("Please select locations on map first!");
+            const pAddr = document.getElementById('pickup-addr').value;
+            const dAddr = document.getElementById('drop-addr').value;
+
+            try {
+                const res = await axios.post(`${API}/rides/request`, {
+                    pickup_lat: pLatLng.lat, pickup_lng: pLatLng.lng,
+                    drop_lat: dLatLng.lat, drop_lng: dLatLng.lng,
+                    pickup_address: pAddr, drop_address: dAddr
+                }, { headers: { Authorization: `Bearer ${rToken}` } });
+
+                rideId = res.data.id;
+                document.getElementById('fare-estimate').innerText = `Price: ₹${res.data.fare}`;
+                log('rider', `Ride Requested! Fare: ₹${res.data.fare}`);
+                if (res.data.surge_multiplier > 1) document.getElementById('surge-info').style.display = 'block';
+                rSocket.emit('join_ride', rideId);
+            } catch (err) { log('rider', err.message); }
+        }
+
+        async function acceptRide() {
+            try {
+                await axios.post(`${API}/rides/accept/${rideId}`, {}, { headers: { Authorization: `Bearer ${cToken}` } });
+                document.getElementById('captain-accept-ui').style.display = 'none';
+                document.getElementById('captain-otp-ui').style.display = 'block';
+                cSocket.emit('join_ride', rideId);
+                log('captain', "Accepted. Ask for OTP when you arrive.");
+            } catch (err) { log('captain', err.message); }
+        }
+
+        async function startTrip() {
+            const otp = document.getElementById('input-otp').value;
+            try {
+                await axios.post(`${API}/rides/start/${rideId}`, { otp }, { headers: { Authorization: `Bearer ${cToken}` } });
+                document.getElementById('captain-otp-ui').style.display = 'none';
+                document.getElementById('captain-trip-ui').style.display = 'block';
+                log('captain', "Trip Started Successfully!");
+            } catch (err) { log('captain', "Wrong OTP!"); }
+        }
+
+        async function completeRide() {
+            try {
+                await axios.patch(`${API}/rides/status/${rideId}`, { status: 'COMPLETED' }, { headers: { Authorization: `Bearer ${cToken}` } });
+                log('captain', "Trip Completed!");
+                resetUI();
+            } catch (err) { log('captain', err.message); }
+        }
+
+        async function cancelRide(role) {
+            const token = role === 'RIDER' ? rToken : cToken;
+            try {
+                await axios.patch(`${API}/rides/status/${rideId}`, { status: 'CANCELLED' }, { headers: { Authorization: `Bearer ${token}` } });
+                log(role.toLowerCase(), "Ride Cancelled.");
+                resetUI();
+            } catch (err) { log(role.toLowerCase(), err.message); }
+        }
+
+        function triggerSOS() {
+            alert("🆘 ALERT: SOS triggered! Emergency contacts notified with live location.");
+            axios.patch(`${API}/rides/status/${rideId}`, { status: 'ON_TRIP', sos: true }, { headers: { Authorization: `Bearer ${rToken}` } });
+        }
+
+        function setRating(r) {
+            currentRating = r;
+            const stars = document.getElementById('rider-stars').children;
+            for (let i = 0; i < 5; i++) stars[i].className = i < r ? 'active' : '';
+        }
+
+        async function submitRating() {
+            await axios.patch(`${API}/rides/status/${rideId}`, { status: 'COMPLETED', rating: currentRating }, { headers: { Authorization: `Bearer ${rToken}` } });
+            alert(`Thank you for rating ${currentRating} stars!`);
+            resetUI();
+        }
+
+        function simulateMovement() {
+            log('captain', "Simulating movement from Pickup to Drop...");
+            if (movementInterval) clearInterval(movementInterval);
+
+            let steps = 20;
+            let currentStep = 0;
+
+            movementInterval = setInterval(() => {
+                if (currentStep >= steps) {
+                    clearInterval(movementInterval);
+                    log('captain', "Reached Destination!");
+                    return;
+                }
+
+                // Interpolate between pickup and drop
+                let lat = pLatLng.lat + (dLatLng.lat - pLatLng.lat) * (currentStep / steps);
+                let lng = pLatLng.lng + (dLatLng.lng - pLatLng.lng) * (currentStep / steps);
+
+                cSocket.emit('update_location', { lat, lng });
+                log('captain', `📍 Moving: ${lat.toFixed(4)}, ${lng.toFixed(4)}`);
+                currentStep++;
+            }, 2000);
+        }
+
+        function resetUI() {
+            document.getElementById('booking-ui').style.display = 'block';
+            document.getElementById('ride-info-ui').style.display = 'none';
+            document.getElementById('rating-ui').style.display = 'none';
+            document.getElementById('captain-accept-ui').style.display = 'block';
+            document.getElementById('captain-otp-ui').style.display = 'none';
+            document.getElementById('captain-trip-ui').style.display = 'none';
+            document.getElementById('accept-btn').disabled = true;
+            document.getElementById('otp-container').style.display = 'block';
+            if (movementInterval) clearInterval(movementInterval);
+            if (liveCaptainMarker) map.removeLayer(liveCaptainMarker);
+            liveCaptainMarker = null;
+            if (pickupMarker) map.removeLayer(pickupMarker);
+            if (dropMarker) map.removeLayer(dropMarker);
+            pickupMarker = null; dropMarker = null;
+            rideId = null;
+        }
+    </script>
+</body>
+
+</html>
